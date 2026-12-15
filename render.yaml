@@ -1,5 +1,10 @@
-# Render Blueprint — single web service. Express serves both /api and the
-# built React SPA (see backend/src/index.ts), so there is no separate static site.
+# Render Blueprint — one web service plus a Key Value (Redis) instance for
+# sessions. Express serves both /api and the built React SPA (see
+# backend/src/index.ts), so there is no separate static site.
+#
+# NOTE: the live service was created as a plain Web Service, not from this
+# Blueprint, so Render does not apply this file to it. It documents the intended
+# setup; the Key Value instance and REDIS_URL were added by hand in the dashboard.
 services:
   - type: web
     name: mamasters-resultsapp
@@ -34,3 +39,22 @@ services:
         sync: false
       - key: DIVE_ID
         sync: false
+      # Session store. Without it the app falls back to in-memory sessions,
+      # which are lost on every deploy/restart.
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: mamasters-sessions
+          property: connectionString
+
+  - type: keyvalue
+    name: mamasters-sessions
+    # A free instance can restart and lose its data (logging everyone out);
+    # use starter if sessions should survive that too.
+    plan: free
+    # Under memory pressure drop the least-recently-used sessions (logs those
+    # people out) rather than failing every session write.
+    maxmemoryPolicy: allkeys-lru
+    # Empty allow list = no access from the internet; only this account's
+    # Render services can connect, over the private network.
+    ipAllowList: []

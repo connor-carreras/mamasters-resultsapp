@@ -40,21 +40,38 @@ export function issueCsrfToken(req: Request, res: Response, { rotate = false } =
   });
 }
 
+/** Drop the JS-readable token cookie (logout, or a token whose session is gone). */
+export function clearCsrfCookie(res: Response) {
+  res.clearCookie(COOKIE_NAME, {
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  });
+}
+
 export function csrfProtection() {
   return (req: Request, res: Response, next: NextFunction) => {
-    // Re-set on every request so a browser that lost the cookie (e.g. cleared
-    // cookies) gets it back on the next GET.
-    issueCsrfToken(req, res);
-
-    // Safe methods don't change state — let them through unconditionally so the
-    // browser has a chance to pick up the cookie before any POST is attempted.
     const method = req.method.toUpperCase();
     if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+      // Reads never MINT a token: writing one would create a stored session for
+      // every anonymous visitor, crawler, and health check. Tokens are minted
+      // only by GET /api/auth/csrf (the frontend calls it right before its first
+      // POST) and by login.
+      if (req.session.csrfToken) {
+        // Re-mirror so a browser that lost the cookie gets it back. The session
+        // isn't modified, so nothing is re-saved.
+        issueCsrfToken(req, res);
+      } else if (req.cookies?.[COOKIE_NAME]) {
+        // Cookie left over from a destroyed/expired session — clear it so the
+        // frontend knows to fetch a fresh one instead of POSTing a dead token.
+        clearCsrfCookie(res);
+      }
       return next();
     }
 
     const supplied = req.get(HEADER_NAME);
-    if (!supplied || !timingSafeEqualHex(supplied, req.session.csrfToken!)) {
+    const expected = req.session.csrfToken;
+    if (!supplied || !expected || !timingSafeEqualHex(supplied, expected)) {
       return res.status(403).json({ error: "Invalid CSRF token" });
     }
 

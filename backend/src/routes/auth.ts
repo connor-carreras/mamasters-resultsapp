@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { issueCsrfToken } from "../lib/csrf.js";
+import { clearCsrfCookie, issueCsrfToken } from "../lib/csrf.js";
 import { loginLimiter } from "../middleware/rateLimit.js";
 import type { Role } from "../middleware/auth.js";
 
@@ -17,6 +17,16 @@ function safeEqual(supplied: string, secret: string | undefined): boolean {
 
 router.get("/me", (req, res) => {
   res.json({ role: req.session?.role ?? null });
+});
+
+// The only place an anonymous visitor gets a session: the frontend calls this
+// right before its first POST (in practice, login). That pre-login session is
+// short-lived; login regenerates it into a normal 7-day one.
+const PRE_LOGIN_MAX_AGE = 2 * 60 * 60 * 1000;
+router.get("/csrf", (req, res) => {
+  if (!req.session.role) req.session.cookie.maxAge = PRE_LOGIN_MAX_AGE;
+  issueCsrfToken(req, res);
+  res.json({ ok: true });
 });
 
 router.post("/login", loginLimiter, (req, res, next) => {
@@ -48,6 +58,7 @@ router.post("/login", loginLimiter, (req, res, next) => {
 
 router.post("/logout", (req, res) => {
   req.session.destroy(() => {
+    clearCsrfCookie(res);
     res.json({ ok: true });
   });
 });

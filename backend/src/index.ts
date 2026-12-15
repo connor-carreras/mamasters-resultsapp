@@ -10,6 +10,7 @@ import helmet from "helmet";
 import { randomBytes } from "node:crypto";
 
 import { csrfProtection } from "./lib/csrf.js";
+import { createSessionStore } from "./lib/sessionStore.js";
 import { apiLimiter } from "./middleware/rateLimit.js";
 import authRouter from "./routes/auth.js";
 import lookupsRouter from "./routes/lookups.js";
@@ -77,6 +78,8 @@ app.use(express.json({ limit: "5mb" }));
 app.use(cookieParser());
 app.use(
   session({
+    // Redis when REDIS_URL is set; otherwise express-session's MemoryStore (dev).
+    store: await createSessionStore(),
     secret: process.env.SESSION_SECRET ?? "dev-secret-change-me",
     resave: false,
     saveUninitialized: false,

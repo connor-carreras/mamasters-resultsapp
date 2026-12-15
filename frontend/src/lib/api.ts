@@ -5,24 +5,31 @@ export const api = axios.create({
   withCredentials: true,
 });
 
-// Forward the CSRF token on every state-changing request. The backend issues a
-// random token on the first GET (mirrored to a non-HTTPOnly `csrf-token` cookie),
-// and validates that the same value comes back in the X-CSRF-Token header on
-// any unsafe-method request.
+// Forward the CSRF token on every state-changing request. The backend validates
+// that the X-CSRF-Token header matches the token in the session, which it mirrors
+// to a non-HTTPOnly `csrf-token` cookie.
 //
-// If the cookie isn't present yet (e.g. user lands directly on /login and POSTs
-// before AuthProvider's first GET has resolved), the interceptor fires a single
-// /api/health GET to seed it.
+// The backend mints tokens ONLY at GET /api/auth/csrf (and on login) — plain GETs
+// never create one, so anonymous visitors don't get server-side sessions. Before
+// any POST without a cookie, the interceptor fetches /api/auth/csrf first.
 let bootstrap: Promise<void> | null = null;
-function ensureCsrfCookie(): Promise<void> {
-  if (readCookie("csrf-token")) return Promise.resolve();
+function fetchCsrfToken(): Promise<void> {
   if (!bootstrap) {
-    bootstrap = fetch("/api/health", { credentials: "include" }).then(
-      () => undefined,
-      () => undefined,
-    );
+    bootstrap = fetch("/api/auth/csrf", { credentials: "include" })
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      // Reset once settled: a later bootstrap (cookie cleared after logout or
+      // session expiry) must actually refetch, not reuse this resolved promise.
+      .finally(() => {
+        bootstrap = null;
+      });
   }
   return bootstrap;
+}
+function ensureCsrfCookie(): Promise<void> {
+  return readCookie("csrf-token") ? Promise.resolve() : fetchCsrfToken();
 }
 
 api.interceptors.request.use(async (config) => {
@@ -38,6 +45,26 @@ api.interceptors.request.use(async (config) => {
     }
   }
   return config;
+});
+
+// Self-heal a stale token: if the session behind our cookie expired between page
+// load and submit, the backend answers 403 "Invalid CSRF token". Drop the dead
+// cookie, fetch a fresh token, and retry the request once. Matched on the body,
+// not the status alone — role denials are also 403 ("Forbidden").
+api.interceptors.response.use(undefined, async (error) => {
+  const config = error?.config as (typeof error.config & { _csrfRetried?: boolean }) | undefined;
+  if (
+    config &&
+    !config._csrfRetried &&
+    error.response?.status === 403 &&
+    error.response?.data?.error === "Invalid CSRF token"
+  ) {
+    config._csrfRetried = true;
+    document.cookie = "csrf-token=; Max-Age=0; path=/";
+    await fetchCsrfToken();
+    return api.request(config);
+  }
+  return Promise.reject(error);
 });
 
 function readCookie(name: string): string | null {
