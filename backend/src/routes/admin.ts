@@ -3,6 +3,7 @@ import multer from "multer";
 import { XMLParser } from "fast-xml-parser";
 import { runQuery, runStatement, sql, sqlIdent, type Query } from "../lib/db.js";
 import { jsonSafe } from "../lib/format.js";
+import { listAwards } from "../lib/awards.js";
 import { uploadToS3, s3Configured } from "../lib/s3.js";
 import { requireAdmin } from "../middleware/auth.js";
 import * as ingest from "../queries/ingestion.js";
@@ -138,6 +139,82 @@ router.post("/schedule", async (req, res, next) => {
 
     for (const stmt of stmts) await runStatement(stmt);
     res.json({ ok: true, statements: stmts.map((q) => q.sql) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Award winners — INSERT-ONLY by design. There is deliberately no update or
+// delete route: a saved winner can only be corrected directly in MotherDuck.
+// The client never supplies column names; the one write is a fixed statement.
+// ---------------------------------------------------------------------------
+
+router.get("/award-winners/awards", async (_req, res, next) => {
+  try {
+    res.json(await listAwards());
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/award-winners", async (req, res, next) => {
+  try {
+    const award = String(req.query.award ?? "");
+    if (!award) return res.json([]);
+    const rows = await runQuery<{ season: string; winner_name: string }>(sql`
+      select season, winner_name from award_winners
+      where award = ${award}
+      order by season desc, winner_name
+    `);
+    res.json(jsonSafe(rows));
+  } catch (err) {
+    next(err);
+  }
+});
+
+const MAX_WINNER_NAME = 100;
+
+router.post("/award-winners", async (req, res, next) => {
+  try {
+    const body = req.body ?? {};
+    const award = typeof body.award === "string" ? body.award.trim() : "";
+    const season = typeof body.season === "string" ? body.season.trim() : "";
+    const winnerName = typeof body.winner_name === "string" ? body.winner_name.trim() : "";
+
+    if (!(await listAwards()).includes(award)) {
+      return res.status(400).json({ error: "Choose an award from the list." });
+    }
+    if (!/^\d{4}$/.test(season)) {
+      return res.status(400).json({ error: "Season must be a four-digit year, e.g. 2027." });
+    }
+    if (!winnerName) return res.status(400).json({ error: "Winner name is required." });
+    if (winnerName.length > MAX_WINNER_NAME) {
+      return res.status(400).json({ error: `Winner name must be ${MAX_WINNER_NAME} characters or fewer.` });
+    }
+
+    // One statement: insert unless the exact award/season/name (case-insensitive)
+    // already exists, so a double-click can't slip a duplicate in between a
+    // check and the write. Several winners per award+season are allowed (Most
+    // Improved has two).
+    const inserted = await runQuery<{ season: string }>(sql`
+      insert into award_winners (season, award, winner_name)
+      select ${season}, ${award}, ${winnerName}
+      where not exists (
+        select 1 from award_winners
+        where award = ${award} and season = ${season}
+          and lower(trim(winner_name)) = lower(${winnerName})
+      )
+      returning season
+    `);
+    if (inserted.length === 0) {
+      return res
+        .status(409)
+        .json({ error: `${winnerName} is already recorded for ${award} ${season}.` });
+    }
+
+    console.log(`[awards] inserted award=${JSON.stringify(award)} season=${season}`);
+    res.json({ ok: true, award, season, winner_name: winnerName });
   } catch (err) {
     next(err);
   }

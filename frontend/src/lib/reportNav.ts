@@ -22,6 +22,7 @@ export const SEASON_STANDINGS: NavItem[] = [
   { to: "/season/by-gender", label: "Season Standings by Gender" },
   { to: "/season/by-class", label: "Season Standings by Class" },
   { to: "/season/by-team", label: "Team Season Standings" },
+  { to: "/season/awards", label: "Seasonal Awards" },
 ];
 
 export const DATA_TOOLS: NavItem[] = [
@@ -30,6 +31,7 @@ export const DATA_TOOLS: NavItem[] = [
   { to: "/admin/race-pdfs", label: "Generate Result PDFs" },
   { to: "/admin/upload-members", label: "Update Members File" },
   { to: "/admin/update-schedule", label: "Update Season Schedule" },
+  { to: "/admin/update-award-winners", label: "Update Award Winners" },
 ];
 
 export const BOARD_PAGES: NavItem[] = [

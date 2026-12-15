@@ -22,6 +22,10 @@ export function AdminInstructionsPage() {
         <li>
           Use <strong>Update Season Schedule</strong> to add, remove, or change races for upcoming seasons.
         </li>
+        <li>
+          Use <strong>Update Award Winners</strong> to record each season's Iron Man, Most Improved, and Team
+          Champion winners. Winners can only be added there, not edited or removed.
+        </li>
         </ol>
       </SectionCard>
     </div>

@@ -9,10 +9,12 @@ import { FinalsAbilityPage } from "@/pages/FinalsAbilityPage";
 import { SeasonByGenderPage } from "@/pages/SeasonByGenderPage";
 import { SeasonByClassPage } from "@/pages/SeasonByClassPage";
 import { SeasonByTeamPage } from "@/pages/SeasonByTeamPage";
+import { SeasonalAwardsPage } from "@/pages/SeasonalAwardsPage";
 import { AdminInstructionsPage } from "@/pages/AdminInstructionsPage";
 import { UploadResultsPage } from "@/pages/UploadResultsPage";
 import { UploadMembersPage } from "@/pages/UploadMembersPage";
 import { UpdateSchedulePage } from "@/pages/UpdateSchedulePage";
+import { UpdateAwardWinnersPage } from "@/pages/UpdateAwardWinnersPage";
 import { RacePdfsPage } from "@/pages/RacePdfsPage";
 import { SeasonStatisticsPage } from "@/pages/SeasonStatisticsPage";
 import { useAuth, Role } from "@/lib/auth";
@@ -40,6 +42,7 @@ export default function App() {
         <Route path="/season/by-gender" element={<SeasonByGenderPage />} />
         <Route path="/season/by-class" element={<SeasonByClassPage />} />
         <Route path="/season/by-team" element={<SeasonByTeamPage />} />
+        <Route path="/season/awards" element={<SeasonalAwardsPage />} />
 
         {/* Admin */}
         <Route
@@ -71,6 +74,14 @@ export default function App() {
           element={
             <RequireRole roles={["Admin"]}>
               <UpdateSchedulePage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/admin/update-award-winners"
+          element={
+            <RequireRole roles={["Admin"]}>
+              <UpdateAwardWinnersPage />
             </RequireRole>
           }
         />
