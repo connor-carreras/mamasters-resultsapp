@@ -1,0 +1,36 @@
+# Render Blueprint — single web service. Express serves both /api and the
+# built React SPA (see backend/src/index.ts), so there is no separate static site.
+services:
+  - type: web
+    name: mamasters-resultsapp
+    runtime: node
+    plan: starter # free plan sleeps after 15 min idle and drops every login on wake
+    buildCommand: npm run install:all && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      # Secrets — Render prompts for these when the Blueprint is first applied.
+      - key: RACING_MD_TOKEN
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
+      - key: BOARD_PASSWORD
+        sync: false
+      # Optional: S3 archive of uploaded race files
+      - key: AWS_KEY
+        sync: false
+      - key: AWS_SECRET
+        sync: false
+      - key: S3_BUCKET
+        value: mamasters-results
+      # Optional: Season Statistics Dive embed
+      - key: CONNOR_MD_PROD_TOKEN
+        sync: false
+      - key: CONNOR_MD_PROD_USER
+        sync: false
+      - key: DIVE_ID
+        sync: false

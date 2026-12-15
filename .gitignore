@@ -1,8 +1,8 @@
-venv/
-__pycache__/
-*/.DS_Store
+node_modules
+dist
+.env
+.env.local
 .DS_Store
-gender_results.txt
-class_results.txt
-teams_results.txt
-season_gender_results.txt
+*.log
+backend/uploads
+backend/tmp
