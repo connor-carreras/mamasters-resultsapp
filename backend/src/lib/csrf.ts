@@ -22,20 +22,29 @@ const HEADER_NAME = "x-csrf-token";
  * scripts can't read it (Same-Origin Policy), so they can't forge a valid POST
  * even if a stale session cookie tags along.
  */
+/**
+ * Ensure the session carries a CSRF token and mirror it to the JS-readable
+ * cookie. Pass `rotate: true` to mint a fresh token — login does this right
+ * after `req.session.regenerate()`, which drops the old one; without it the
+ * cookie the browser already holds would fail every later POST with 403.
+ */
+export function issueCsrfToken(req: Request, res: Response, { rotate = false } = {}) {
+  if (rotate || !req.session.csrfToken) {
+    req.session.csrfToken = randomBytes(32).toString("hex");
+  }
+  res.cookie(COOKIE_NAME, req.session.csrfToken, {
+    httpOnly: false,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  });
+}
+
 export function csrfProtection() {
   return (req: Request, res: Response, next: NextFunction) => {
-    if (!req.session.csrfToken) {
-      req.session.csrfToken = randomBytes(32).toString("hex");
-    }
-
-    // Mirror the token to a JS-readable cookie. Re-set on every request so a
-    // browser that lost it (e.g. cleared cookies) gets it back on the next GET.
-    res.cookie(COOKIE_NAME, req.session.csrfToken, {
-      httpOnly: false,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-    });
+    // Re-set on every request so a browser that lost the cookie (e.g. cleared
+    // cookies) gets it back on the next GET.
+    issueCsrfToken(req, res);
 
     // Safe methods don't change state — let them through unconditionally so the
     // browser has a chance to pick up the cookie before any POST is attempted.
@@ -45,7 +54,7 @@ export function csrfProtection() {
     }
 
     const supplied = req.get(HEADER_NAME);
-    if (!supplied || !timingSafeEqualHex(supplied, req.session.csrfToken)) {
+    if (!supplied || !timingSafeEqualHex(supplied, req.session.csrfToken!)) {
       return res.status(403).json({ error: "Invalid CSRF token" });
     }
 

@@ -1,6 +1,5 @@
 import { Router } from "express";
 import { runQuery, sql } from "../lib/db.js";
-import { jsonSafe } from "../lib/format.js";
 
 const router = Router();
 
@@ -129,17 +128,6 @@ router.get("/scoring-options", async (req, res, next) => {
       order by 1
     `);
     res.json(rows.map((r) => r.scoring_type));
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.get("/schedule", async (req, res, next) => {
-  try {
-    const season = String(req.query.season ?? "");
-    if (!season) return res.json([]);
-    const rows = await runQuery(sql`select * from schedule where season = ${season}`);
-    res.json(jsonSafe(rows));
   } catch (err) {
     next(err);
   }

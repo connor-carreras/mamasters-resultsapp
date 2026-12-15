@@ -6,8 +6,11 @@ import express from "express";
 import session from "express-session";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
+import { randomBytes } from "node:crypto";
 
 import { csrfProtection } from "./lib/csrf.js";
+import { apiLimiter } from "./middleware/rateLimit.js";
 import authRouter from "./routes/auth.js";
 import lookupsRouter from "./routes/lookups.js";
 import resultsRouter from "./routes/results.js";
@@ -38,6 +41,32 @@ if (process.env.NODE_ENV === "production" && !process.env.SESSION_SECRET) {
 // X-Forwarded-Proto header and treat the request as secure.
 app.set("trust proxy", 1);
 
+// Standard security headers. The CSP is written for this app — the built
+// index.html has no inline scripts, and the only third-party origins are Google
+// Fonts (index.css @import) and the Board Data Dive iframe. It ships REPORT-ONLY:
+// browsers log violations to the console instead of blocking, until it has been
+// checked against real pages. Flip `reportOnly` to false to enforce.
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      reportOnly: true,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        // Radix and a few `style={{}}` props set inline styles.
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com"],
+        imgSrc: ["'self'", "data:"],
+        connectSrc: ["'self'"],
+        frameSrc: ["https://embed-motherduck.com"],
+        frameAncestors: ["'none'"],
+        // Browsers ignore this directive in report-only mode, and it means nothing on http://localhost.
+        upgradeInsecureRequests: null,
+      },
+    },
+  })
+);
+
 app.use(
   cors({
     origin: process.env.FRONTEND_ORIGIN ?? "http://localhost:5173",
@@ -64,6 +93,9 @@ app.use(csrfProtection());
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, hasToken: Boolean(process.env.RACING_MD_TOKEN) });
 });
+
+// Mounted after /api/health so Render's health check is never rate limited.
+app.use("/api", apiLimiter);
 
 app.use("/api/auth", authRouter);
 app.use("/api/lookups", lookupsRouter);
@@ -96,10 +128,18 @@ if (existsSync(SPA_DIR)) {
   });
 }
 
-app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error("Unhandled error:", err);
-  const message = err instanceof Error ? err.message : "Unknown error";
-  res.status(500).json({ error: message });
+// Every unhandled error is logged under a short ref. Anonymous visitors get only
+// the ref — raw messages can carry MotherDuck/SQL internals. Signed-in Admin and
+// Board sessions still get the detail, which the upload and schedule pages rely
+// on to explain a bad file.
+app.use((err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const ref = randomBytes(3).toString("hex");
+  console.error(`[err ${ref}] ${req.method} ${req.originalUrl}`, err);
+  const detail = err instanceof Error ? err.message : "Unknown error";
+  const error = req.session?.role
+    ? `${detail} (ref ${ref})`
+    : `Something went wrong (ref ${ref}).`;
+  res.status(500).json({ error });
 });
 
 app.listen(PORT, () => {

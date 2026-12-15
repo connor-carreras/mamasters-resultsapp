@@ -1,29 +1,49 @@
 import { Router } from "express";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { issueCsrfToken } from "../lib/csrf.js";
+import { loginLimiter } from "../middleware/rateLimit.js";
+import type { Role } from "../middleware/auth.js";
 
 const router = Router();
+
+/** Constant-time string comparison. Hashing first makes both inputs 32 bytes,
+ *  so neither a mismatch nor the secret's length leaks through timing. */
+function safeEqual(supplied: string, secret: string | undefined): boolean {
+  if (!secret) return false;
+  const a = createHash("sha256").update(supplied).digest();
+  const b = createHash("sha256").update(secret).digest();
+  return timingSafeEqual(a, b);
+}
 
 router.get("/me", (req, res) => {
   res.json({ role: req.session?.role ?? null });
 });
 
-router.post("/login", (req, res) => {
+router.post("/login", loginLimiter, (req, res, next) => {
   const { password } = req.body ?? {};
   if (typeof password !== "string") {
     return res.status(400).json({ error: "Password required" });
   }
 
-  const appPassword = process.env.APP_PASSWORD;
-  const boardPassword = process.env.BOARD_PASSWORD;
+  // Evaluate both so the response time doesn't depend on which one matched.
+  const isAdmin = safeEqual(password, process.env.APP_PASSWORD);
+  const isBoard = safeEqual(password, process.env.BOARD_PASSWORD);
+  const role: Role = isAdmin ? "Admin" : isBoard ? "Board" : null;
 
-  if (appPassword && password === appPassword) {
-    req.session.role = "Admin";
-    return res.json({ role: "Admin" });
+  if (!role) {
+    console.warn(`[auth] failed login ip=${req.ip} at=${new Date().toISOString()}`);
+    return res.status(401).json({ error: "Invalid password. Access denied." });
   }
-  if (boardPassword && password === boardPassword) {
-    req.session.role = "Board";
-    return res.json({ role: "Board" });
-  }
-  return res.status(401).json({ error: "Invalid password. Access denied." });
+
+  // New session ID on privilege change (prevents session fixation). Regenerating
+  // drops the old CSRF token, so mint a fresh one and re-set its cookie in this
+  // same response — otherwise every POST after login would 403.
+  req.session.regenerate((err) => {
+    if (err) return next(err);
+    req.session.role = role;
+    issueCsrfToken(req, res, { rotate: true });
+    res.json({ role });
+  });
 });
 
 router.post("/logout", (req, res) => {
