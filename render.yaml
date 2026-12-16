@@ -23,8 +23,6 @@ services:
         sync: false
       - key: APP_PASSWORD
         sync: false
-      - key: BOARD_PASSWORD
-        sync: false
       # Optional: S3 archive of uploaded race files
       - key: AWS_KEY
         sync: false
@@ -32,13 +30,6 @@ services:
         sync: false
       - key: S3_BUCKET
         value: mamasters-results
-      # Optional: Season Statistics Dive embed
-      - key: CONNOR_MD_PROD_TOKEN
-        sync: false
-      - key: CONNOR_MD_PROD_USER
-        sync: false
-      - key: DIVE_ID
-        sync: false
       # Session store. Without it the app falls back to in-memory sessions,
       # which are lost on every deploy/restart.
       - key: REDIS_URL

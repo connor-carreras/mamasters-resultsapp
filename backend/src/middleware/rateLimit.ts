@@ -1,5 +1,6 @@
 import { rateLimit, type Options } from "express-rate-limit";
 import type { Request, Response, NextFunction } from "express";
+import { isAdmin } from "./auth.js";
 
 /**
  * Both limiters key on `req.ip` (express-rate-limit's default key generator,
@@ -27,14 +28,14 @@ export const loginLimiter = rateLimit({
 
 /**
  * Everything under /api: 300 requests per 5 minutes per IP — far above what
- * clicking through every report produces. Signed-in Admin/Board sessions skip
+ * clicking through every report produces. Signed-in Admin sessions skip
  * it so PDF regeneration and schedule edits are never throttled. /api/health is
  * answered before this is mounted, so Render's health check can't trip it.
  */
 export const apiLimiter = rateLimit({
   windowMs: 5 * 60 * 1000,
   limit: 300,
-  skip: (req) => Boolean(req.session?.role),
+  skip: (req) => isAdmin(req),
   standardHeaders: "draft-8",
   legacyHeaders: false,
   handler: jsonHandler("api", "Too many requests — please slow down and try again shortly."),

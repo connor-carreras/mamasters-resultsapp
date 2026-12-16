@@ -12,13 +12,23 @@ interface SectionCardProps {
   children: ReactNode;
   className?: string;
   bodyClassName?: string;
+  /** Title alignment when there's no `meta`. Defaults to centered. */
+  titleAlign?: "center" | "left";
 }
 
 /**
  * USSA-style result card: navy band header with a centered white title,
  * white body with thin border. Used for table sections, result summaries, etc.
  */
-export function SectionCard({ title, meta, subHeader, children, className, bodyClassName }: SectionCardProps) {
+export function SectionCard({
+  title,
+  meta,
+  subHeader,
+  children,
+  className,
+  bodyClassName,
+  titleAlign = "center",
+}: SectionCardProps) {
   return (
     <div
       className={cn(
@@ -33,7 +43,7 @@ export function SectionCard({ title, meta, subHeader, children, className, bodyC
             <div className="shrink-0 text-sm font-medium text-white/85 tabular-nums">{meta}</div>
           </div>
         ) : (
-          <div className="text-center">{title}</div>
+          <div className={titleAlign === "left" ? "text-left" : "text-center"}>{title}</div>
         )}
       </div>
       {subHeader && (

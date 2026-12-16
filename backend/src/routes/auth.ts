@@ -2,7 +2,7 @@ import { Router } from "express";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { clearCsrfCookie, issueCsrfToken } from "../lib/csrf.js";
 import { loginLimiter } from "../middleware/rateLimit.js";
-import type { Role } from "../middleware/auth.js";
+import { isAdmin } from "../middleware/auth.js";
 
 const router = Router();
 
@@ -16,7 +16,7 @@ function safeEqual(supplied: string, secret: string | undefined): boolean {
 }
 
 router.get("/me", (req, res) => {
-  res.json({ role: req.session?.role ?? null });
+  res.json({ role: isAdmin(req) ? "Admin" : null });
 });
 
 // The only place an anonymous visitor gets a session: the frontend calls this
@@ -24,7 +24,7 @@ router.get("/me", (req, res) => {
 // short-lived; login regenerates it into a normal 7-day one.
 const PRE_LOGIN_MAX_AGE = 2 * 60 * 60 * 1000;
 router.get("/csrf", (req, res) => {
-  if (!req.session.role) req.session.cookie.maxAge = PRE_LOGIN_MAX_AGE;
+  if (!isAdmin(req)) req.session.cookie.maxAge = PRE_LOGIN_MAX_AGE;
   issueCsrfToken(req, res);
   res.json({ ok: true });
 });
@@ -35,12 +35,7 @@ router.post("/login", loginLimiter, (req, res, next) => {
     return res.status(400).json({ error: "Password required" });
   }
 
-  // Evaluate both so the response time doesn't depend on which one matched.
-  const isAdmin = safeEqual(password, process.env.APP_PASSWORD);
-  const isBoard = safeEqual(password, process.env.BOARD_PASSWORD);
-  const role: Role = isAdmin ? "Admin" : isBoard ? "Board" : null;
-
-  if (!role) {
+  if (!safeEqual(password, process.env.APP_PASSWORD)) {
     console.warn(`[auth] failed login ip=${req.ip} at=${new Date().toISOString()}`);
     return res.status(401).json({ error: "Invalid password. Access denied." });
   }
@@ -50,9 +45,9 @@ router.post("/login", loginLimiter, (req, res, next) => {
   // same response — otherwise every POST after login would 403.
   req.session.regenerate((err) => {
     if (err) return next(err);
-    req.session.role = role;
+    req.session.role = "Admin";
     issueCsrfToken(req, res, { rotate: true });
-    res.json({ role });
+    res.json({ role: "Admin" });
   });
 });
 

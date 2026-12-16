@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { api } from "./api";
 
-export type Role = "Admin" | "Board" | null;
+export type Role = "Admin" | null;
 
 interface AuthContextValue {
   role: Role;

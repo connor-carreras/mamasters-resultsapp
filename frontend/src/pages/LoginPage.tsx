@@ -33,7 +33,7 @@ export function LoginPage() {
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>Log in</CardTitle>
-          <CardDescription>Enter the admin or board password to continue.</CardDescription>
+          <CardDescription>Enter the admin password to continue.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={onSubmit} className="space-y-4">

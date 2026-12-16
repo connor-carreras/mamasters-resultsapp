@@ -34,21 +34,12 @@ export const DATA_TOOLS: NavItem[] = [
   { to: "/admin/update-award-winners", label: "Update Award Winners" },
 ];
 
-export const BOARD_PAGES: NavItem[] = [
-  { to: "/board/season-statistics", label: "Season Statistics" },
-];
-
 /**
  * The single source of truth for report navigation, shared by the desktop
  * sidebar and the mobile switcher so the two can never drift apart.
- *
- * Board Data is gated on `Board` alone — deliberately, and it must stay that
- * way. Admin is a data-tools role, not a governance one, and board data is not
- * theirs to see; the route and the `/api/dive` guard enforce the same rule.
  */
 export function groupsForRole(role: Role): NavGroupSpec[] {
   const groups: NavGroupSpec[] = [];
-  if (role === "Board") groups.push({ title: "Board Data", items: BOARD_PAGES });
   if (role === "Admin") groups.push({ title: "Data Tools", items: DATA_TOOLS });
   groups.push({ title: "Race Reports", items: RACE_REPORTS });
   groups.push({ title: "Season Standings", items: SEASON_STANDINGS });

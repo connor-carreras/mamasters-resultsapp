@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { csrfProtection } from "./lib/csrf.js";
 import { createSessionStore } from "./lib/sessionStore.js";
 import { apiLimiter } from "./middleware/rateLimit.js";
+import { isAdmin } from "./middleware/auth.js";
 import authRouter from "./routes/auth.js";
 import lookupsRouter from "./routes/lookups.js";
 import resultsRouter from "./routes/results.js";
@@ -23,7 +24,6 @@ import seasonRouter from "./routes/season.js";
 import awardsRouter from "./routes/awards.js";
 import adminRouter from "./routes/admin.js";
 import pdfsRouter from "./routes/pdfs.js";
-import diveRouter from "./routes/dive.js";
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 4000);
@@ -45,7 +45,7 @@ app.set("trust proxy", 1);
 
 // Standard security headers. The CSP is written for this app — the built
 // index.html has no inline scripts, and the only third-party origins are Google
-// Fonts (index.css @import) and the Board Data Dive iframe. It ships REPORT-ONLY:
+// Fonts (index.css @import). The app embeds no iframes. It ships REPORT-ONLY:
 // browsers log violations to the console instead of blocking, until it has been
 // checked against real pages. Flip `reportOnly` to false to enforce.
 app.use(
@@ -60,7 +60,7 @@ app.use(
         fontSrc: ["'self'", "https://fonts.gstatic.com"],
         imgSrc: ["'self'", "data:"],
         connectSrc: ["'self'"],
-        frameSrc: ["https://embed-motherduck.com"],
+        frameSrc: ["'none'"],
         frameAncestors: ["'none'"],
         // Browsers ignore this directive in report-only mode, and it means nothing on http://localhost.
         upgradeInsecureRequests: null,
@@ -112,7 +112,6 @@ app.use("/api/season", seasonRouter);
 app.use("/api/awards", awardsRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/pdfs", pdfsRouter);
-app.use("/api/dive", diveRouter);
 
 // Single-service deploy: serve the built SPA out of the same Node process.
 // Resolved relative to this file (backend/dist/index.js → ../../frontend/dist)
@@ -134,14 +133,14 @@ if (existsSync(SPA_DIR)) {
 }
 
 // Every unhandled error is logged under a short ref. Anonymous visitors get only
-// the ref — raw messages can carry MotherDuck/SQL internals. Signed-in Admin and
-// Board sessions still get the detail, which the upload and schedule pages rely
-// on to explain a bad file.
+// the ref — raw messages can carry MotherDuck/SQL internals. Signed-in Admin
+// sessions still get the detail, which the upload and schedule pages rely on to
+// explain a bad file.
 app.use((err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const ref = randomBytes(3).toString("hex");
   console.error(`[err ${ref}] ${req.method} ${req.originalUrl}`, err);
   const detail = err instanceof Error ? err.message : "Unknown error";
-  const error = req.session?.role
+  const error = isAdmin(req)
     ? `${detail} (ref ${ref})`
     : `Something went wrong (ref ${ref}).`;
   res.status(500).json({ error });

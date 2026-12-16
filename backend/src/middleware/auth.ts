@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 
-export type Role = "Admin" | "Board" | null;
+export type Role = "Admin" | null;
 
 declare module "express-session" {
   interface SessionData {
@@ -19,5 +19,7 @@ export function requireAuth(allowed: Role[]) {
 }
 
 export const requireAdmin = requireAuth(["Admin"]);
-// Board data is Board-only: an Admin must not reach it, including via the API.
-export const requireBoard = requireAuth(["Board"]);
+
+/** True only for a signed-in Admin. Sessions minted before the Board role was
+ *  removed may still carry role "Board" in Redis; they count as anonymous. */
+export const isAdmin = (req: Request) => req.session?.role === "Admin";

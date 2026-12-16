@@ -68,19 +68,6 @@ router.get("/scheduled-races", async (req, res, next) => {
   }
 });
 
-router.get("/racers", async (req, res, next) => {
-  try {
-    const season = String(req.query.season ?? "");
-    if (!season) return res.json([]);
-    const rows = await runQuery<{ name: string }>(
-      sql`select distinct(name) as name from results_by_gender_vw where season = ${season} order by 1`
-    );
-    res.json(rows.map((r) => r.name));
-  } catch (err) {
-    next(err);
-  }
-});
-
 // Returns metadata about whether a season is "archive-only" — drives UI conditionals
 router.get("/season-meta", (req, res) => {
   const season = String(req.query.season ?? "");

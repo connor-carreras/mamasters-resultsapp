@@ -13,7 +13,7 @@ A full port of the Streamlit `mamasters-resultsapp` to a React frontend backed b
 backend/
   src/
     queries/      # SQL strings ported from gender_queries.py, class_queries.py, …
-    routes/       # Express routers (auth, results, team, racer, season, admin, pdfs, dive)
+    routes/       # Express routers (auth, lookups, results, team, racer, season, awards, admin, pdfs, …)
     lib/          # MotherDuck client, S3 helper, BigInt-safe JSON serializer
     middleware/   # role-based auth guards
     index.ts
@@ -44,22 +44,19 @@ Vite proxies `/api/*` to the API, so the frontend talks to the API on the same o
 | --- | --- | --- |
 | `RACING_MD_TOKEN` | MotherDuck token for the `mamasters` database | All read endpoints |
 | `APP_PASSWORD` | Admin password | `/api/auth/login` (Admin role) |
-| `BOARD_PASSWORD` | Board password | `/api/auth/login` (Board role) |
 | `SESSION_SECRET` | Express session signing key | All authenticated routes |
 | `AWS_KEY` / `AWS_SECRET` / `S3_BUCKET` | S3 staging for uploaded race XML / members CSV | Admin upload pages |
-| `CONNOR_MD_PROD_TOKEN` / `CONNOR_MD_PROD_USER` / `DIVE_ID` | MotherDuck Dive embed | Board's "Season Statistics" page |
 
-If S3 or Dive vars are unset, those specific features return a clear error; the rest of the app keeps working.
+If the S3 vars are unset, the upload features return a clear error; the rest of the app keeps working.
 
 ## Auth model
 
-Mirrors the Streamlit app — a single password challenge resolves to one of three roles:
+A single admin password unlocks the data tools:
 
 - `Admin` (full data tools + reports)
-- `Board` (Season Statistics + reports)
 - `null` (public — read-only race + season reports)
 
-Anonymous visitors land on `/results` directly; admins/board members log in at `/login`.
+Anonymous visitors land on `/results` directly; admins log in at `/login`.
 
 ## Page map
 
@@ -73,12 +70,13 @@ Anonymous visitors land on `/results` directly; admins/board members log in at `
 | `/season/by-gender` | `reports/season_by_gender.py` | public |
 | `/season/by-class` | `reports/season_by_class.py` | public |
 | `/season/by-team` | `reports/season_by_team.py` | public |
+| `/season/awards` | — (new) | public |
 | `/admin` | `tools/homepage.py` | Admin |
 | `/admin/upload-results` | `tools/upload_results.py` | Admin |
 | `/admin/upload-members` | `tools/upload_members.py` | Admin |
 | `/admin/update-schedule` | `tools/update_schedule.py` | Admin |
+| `/admin/update-award-winners` | — (new) | Admin |
 | `/admin/race-pdfs` | `tools/race_pdfs.py` | Admin |
-| `/board/season-statistics` | `reports/dive.py` | Board / Admin |
 
 ## Notes on parity
 
